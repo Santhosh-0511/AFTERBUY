@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { BrandLogo } from "../components/BrandLogo";
 import { GoogleButton } from "../components/GoogleButton";
@@ -19,6 +19,8 @@ type LoginForm = z.infer<typeof loginSchema>;
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const resetSuccess = Boolean((location.state as { resetSuccess?: boolean } | null)?.resetSuccess);
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -58,6 +60,12 @@ export function LoginPage() {
         <h1 className="text-2xl font-bold text-slate-900 mb-1">Welcome back</h1>
         <p className="text-sm text-slate-600 mb-6">Sign in to manage your purchases and warranties.</p>
 
+        {resetSuccess && (
+          <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">
+            Password updated. You can sign in with your new password.
+          </div>
+        )}
+
         {serverError && (
           <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
             {serverError}
@@ -77,7 +85,15 @@ export function LoginPage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Password</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-sm font-medium text-slate-700">Password</label>
+              <Link
+                to="/forgot-password"
+                className="text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <input
               type="password"
               {...register("password")}

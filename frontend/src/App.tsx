@@ -4,6 +4,7 @@ import { Layout } from "./components/Layout";
 import { AuthProvider, useAuth } from "./features/auth/AuthContext";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DocumentsPage } from "./pages/DocumentsPage";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { GoogleCallbackPage } from "./pages/GoogleCallbackPage";
 import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -43,6 +44,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
             <Route
