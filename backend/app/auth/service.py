@@ -300,7 +300,7 @@ async def request_password_reset_otp(
     ).scalar_one_or_none()
 
     if not user or not user.is_active:
-        return {"message": "If an account exists for that email, a 6-digit code has been sent."}
+        return {"message": "6-digit verification code sent."}
 
     now = datetime.now(UTC)
     await db.execute(
@@ -330,7 +330,7 @@ async def request_password_reset_otp(
     await db.commit()
 
     sent_via_smtp = await deliver_reset_otp(normalized_email, otp)
-    resp: dict = {"message": "If an account exists for that email, a 6-digit code has been sent."}
+    resp: dict = {"message": "6-digit verification code sent."}
     if not sent_via_smtp and get_settings().APP_ENV != "production":
         resp["dev_otp"] = otp
     return resp
