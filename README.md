@@ -184,8 +184,39 @@ All endpoints are versioned under `/api/v1`:
 
 ## Troubleshooting
 
-- **Database tables missing (`relation "users" does not exist`):** Run `alembic upgrade head` inside `backend/` (or `docker compose exec backend alembic upgrade head`).
-- **Neon + `asyncpg` SSL errors:** Ensure `DATABASE_URL` uses `postgresql+asyncpg://...` and `?ssl=require` (remove `sslmode=require` and `&channel_binding=require`).
-- **Scanned PDFs or images show empty extracted fields:** Rebuild the backend Docker image (`docker compose build backend`) so `tesseract-ocr` is installed.
-- **OTP email hangs on cloud hosts (e.g., Render Free tier):** Many free PaaS tiers block outbound SMTP port `587`. Use Resend (`SMTP_HOST=smtp.resend.com`, `SMTP_PASSWORD=re_...`), which automatically routes over HTTPS port `443`.
-- **Render Free tier cold starts:** The first request after 15 minutes of inactivity may take ~30 seconds while the container wakes up.
+1. **Database tables missing (`relation "users" does not exist`)**
+   - **Cause:** Alembic migrations have not been applied to PostgreSQL/SQLite.
+   - **Fix:** Run migrations from `backend/`:
+     ```bash
+     alembic upgrade head
+     ```
+
+2. **Neon + `asyncpg` SSL or parameter errors**
+   - **Cause:** `asyncpg` does not accept `sslmode=require` or `channel_binding=require`.
+   - **Fix:** Use `postgresql+asyncpg://...` and `?ssl=require` in `DATABASE_URL`.
+
+3. **Frontend API calls return CORS or network errors**
+   - **Cause:** `CORS_ORIGINS` on the backend does not include the exact frontend origin (e.g., `http://localhost:5173` or `https://afterbuy-alpha.vercel.app` without a trailing slash).
+   - **Fix:** Set `CORS_ORIGINS` to match the frontend origin exactly and restart the backend.
+
+4. **Scanned PDFs or images show empty extracted fields**
+   - **Cause:** The `tesseract-ocr` system package is not installed in the runtime environment.
+   - **Fix:** Rebuild the backend Docker image (`docker compose build backend`) or install `tesseract-ocr` locally.
+
+5. **OTP email hangs on cloud hosts (e.g., Render Free tier)**
+   - **Cause:** Many free cloud tiers block outbound SMTP port `587`.
+   - **Fix:** Use Resend (`SMTP_HOST=smtp.resend.com`, `SMTP_PASSWORD=re_...`), which routes over HTTPS port `443`.
+
+6. **Port `5173` or `8000` already in use**
+   - **Cause:** Another process or previous server instance is holding the port.
+   - **Fix:**
+     - macOS/Linux: `lsof -i :8000` then `kill -9 <PID>`
+     - Windows: `netstat -ano | findstr :8000` then `taskkill /PID <PID> /F`
+
+---
+
+## License & Acknowledgments
+
+AfterBuy is built for consumers and developers who want an accurate, deterministic, and privacy-respecting way to manage purchases, warranties, and refund reconciliation.
+
+Feel free to open issues or contribute to the repository!
