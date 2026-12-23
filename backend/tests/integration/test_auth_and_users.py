@@ -126,3 +126,65 @@ async def test_profile_preferences_export_and_account_deletion(client: AsyncClie
 
     after_delete = await client.get("/api/v1/auth/me", headers=headers)
     assert after_delete.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_forgot_password_otp_reset_and_session_revocation(client: AsyncClient):
+    reg = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "otpuser@example.com",
+            "password": "OldPassword123!",
+            "display_name": "OtpUser",
+        },
+    )
+    assert reg.status_code == 201
+    old_refresh = reg.json()["refresh_token"]
+
+    # Request OTP (non-production without SMTP returns dev_otp)
+    req = await client.post(
+        "/api/v1/auth/forgot-password",
+        json={"email": "otpuser@example.com"},
+    )
+    assert req.status_code == 200
+    otp = req.json()["dev_otp"]
+    assert len(otp) == 6
+
+    # Wrong OTP fails
+    bad = await client.post(
+        "/api/v1/auth/reset-password",
+        json={
+            "email": "otpuser@example.com",
+            "otp": "000000" if otp != "000000" else "999999",
+            "new_password": "NewPassword123!",
+        },
+    )
+    assert bad.status_code == 401
+
+    # Correct OTP succeeds
+    ok = await client.post(
+        "/api/v1/auth/reset-password",
+        json={
+            "email": "otpuser@example.com",
+            "otp": otp,
+            "new_password": "NewPassword123!",
+        },
+    )
+    assert ok.status_code == 204
+
+    # Old refresh token is revoked after password reset
+    revoked = await client.post("/api/v1/auth/refresh", json={"refresh_token": old_refresh})
+    assert revoked.status_code == 401
+
+    # Old password fails, new password succeeds
+    old_login = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "otpuser@example.com", "password": "OldPassword123!"},
+    )
+    assert old_login.status_code == 401
+
+    new_login = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "otpuser@example.com", "password": "NewPassword123!"},
+    )
+    assert new_login.status_code == 200

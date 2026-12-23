@@ -1,3 +1,4 @@
+import hmac
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -7,6 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.auth.email import deliver_reset_otp
 from app.auth.schemas import LoginRequest, RegisterRequest, TokenResponse
 from app.config.settings import get_settings
 from app.core.exceptions import ConflictError, UnauthorizedError
@@ -17,7 +19,7 @@ from app.core.security import (
     hash_token,
     verify_password,
 )
-from app.users.models import AuditLog, RefreshToken, User, UserPreference
+from app.users.models import AuditLog, PasswordResetOTP, RefreshToken, User, UserPreference
 from app.users.schemas import UserOut
 
 
@@ -287,3 +289,109 @@ async def login_with_google_code(
     )
     await db.commit()
     return token_response
+
+
+async def request_password_reset_otp(
+    db: AsyncSession, email: str, ip_address: str | None = None
+) -> dict:
+    normalized_email = email.strip().lower()
+    user = (
+        await db.execute(select(User).where(User.email == normalized_email))
+    ).scalar_one_or_none()
+
+    if not user or not user.is_active:
+        return {"message": "If an account exists for that email, a 6-digit code has been sent."}
+
+    now = datetime.now(UTC)
+    await db.execute(
+        update(PasswordResetOTP)
+        .where(PasswordResetOTP.user_id == user.id, PasswordResetOTP.used_at.is_(None))
+        .values(used_at=now)
+    )
+
+    otp = f"{secrets.randbelow(1_000_000):06d}"
+    otp_digest = hash_token(f"{normalized_email}:{otp}")
+    db.add(
+        PasswordResetOTP(
+            user_id=user.id,
+            otp_hash=otp_digest,
+            expires_at=now + timedelta(minutes=10),
+        )
+    )
+    db.add(
+        AuditLog(
+            user_id=user.id,
+            action="auth.password_reset_requested",
+            entity_type="user",
+            entity_id=str(user.id),
+            ip_address=ip_address,
+        )
+    )
+    await db.commit()
+
+    sent_via_smtp = await deliver_reset_otp(normalized_email, otp)
+    resp: dict = {"message": "If an account exists for that email, a 6-digit code has been sent."}
+    if not sent_via_smtp and get_settings().APP_ENV != "production":
+        resp["dev_otp"] = otp
+    return resp
+
+
+async def reset_password_with_otp(
+    db: AsyncSession,
+    email: str,
+    otp: str,
+    new_password: str,
+    ip_address: str | None = None,
+) -> None:
+    normalized_email = email.strip().lower()
+    user = (
+        await db.execute(select(User).where(User.email == normalized_email))
+    ).scalar_one_or_none()
+    if not user or not user.is_active:
+        raise UnauthorizedError("Invalid or expired verification code")
+
+    record = (
+        await db.execute(
+            select(PasswordResetOTP)
+            .where(PasswordResetOTP.user_id == user.id, PasswordResetOTP.used_at.is_(None))
+            .order_by(PasswordResetOTP.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if not record:
+        raise UnauthorizedError("Invalid or expired verification code")
+
+    now = datetime.now(UTC)
+    expires_at = record.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    if expires_at <= now or record.attempts >= 5:
+        record.used_at = now
+        await db.commit()
+        raise UnauthorizedError("Verification code expired or too many attempts")
+
+    expected_digest = hash_token(f"{normalized_email}:{otp.strip()}")
+    if not hmac.compare_digest(record.otp_hash, expected_digest):
+        record.attempts += 1
+        if record.attempts >= 5:
+            record.used_at = now
+        await db.commit()
+        raise UnauthorizedError("Invalid verification code")
+
+    record.used_at = now
+    user.password_hash = hash_password(new_password)
+    await db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+    db.add(
+        AuditLog(
+            user_id=user.id,
+            action="auth.password_reset_completed",
+            entity_type="user",
+            entity_id=str(user.id),
+            ip_address=ip_address,
+        )
+    )
+    await db.commit()

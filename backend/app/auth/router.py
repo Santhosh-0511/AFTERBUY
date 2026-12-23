@@ -5,11 +5,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
 from app.auth.schemas import (
+    ForgotPasswordRequest,
     GoogleCallbackRequest,
     LoginRequest,
     LogoutRequest,
     RefreshRequest,
     RegisterRequest,
+    ResetPasswordRequest,
     TokenResponse,
 )
 from app.auth.service import (
@@ -18,6 +20,8 @@ from app.auth.service import (
     logout_user,
     refresh_access_token,
     register_user,
+    request_password_reset_otp,
+    reset_password_with_otp,
 )
 from app.config.settings import get_settings
 from app.core.database import get_db
@@ -105,3 +109,25 @@ async def google_callback(
 ):
     ua, ip = _client_meta(request)
     return await login_with_google_code(db, payload.code, user_agent=ua, ip_address=ip)
+
+
+@router.post("/forgot-password")
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    _, ip = _client_meta(request)
+    return await request_password_reset_otp(db, payload.email, ip_address=ip)
+
+
+@router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_password(
+    payload: ResetPasswordRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    _, ip = _client_meta(request)
+    await reset_password_with_otp(
+        db, payload.email, payload.otp, payload.new_password, ip_address=ip
+    )
