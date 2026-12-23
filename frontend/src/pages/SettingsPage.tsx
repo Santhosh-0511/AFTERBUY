@@ -62,7 +62,9 @@ export function SettingsPage() {
     <div className="max-w-2xl space-y-8">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Account & Privacy Settings</h1>
-        <p className="text-sm text-slate-600 mt-1">Manage your profile, AI consent, and data controls.</p>
+        <p className="text-sm text-slate-600 mt-1">
+          Manage your profile, privacy preferences, and data controls.
+        </p>
       </div>
 
       {statusMsg && (
