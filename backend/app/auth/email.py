@@ -2,6 +2,7 @@ import asyncio
 import smtplib
 from email.message import EmailMessage
 
+import httpx
 from fastapi import HTTPException, status
 
 from app.config.settings import get_settings
@@ -25,13 +26,56 @@ def _send_smtp_sync(to_email: str, otp: str) -> None:
         server.send_message(msg)
 
 
+async def _send_via_resend_https(to_email: str, otp: str, api_key: str, from_email: str) -> None:
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.post(
+            "https://api.resend.com/emails",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "from": from_email or "AfterBuy <onboarding@resend.dev>",
+                "to": [to_email],
+                "subject": "AfterBuy — Your password reset code",
+                "text": (
+                    f"Your AfterBuy password reset verification code is: {otp}\n\n"
+                    "This code expires in 10 minutes. If you did not request a password reset, "
+                    "you can safely ignore this email."
+                ),
+            },
+        )
+        if resp.status_code not in (200, 201):
+            detail = "Failed to send verification email."
+            try:
+                err = resp.json()
+                if isinstance(err.get("message"), str):
+                    detail = err["message"]
+            except Exception:
+                pass
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=detail)
+
+
 async def deliver_reset_otp(to_email: str, otp: str) -> bool:
     """
-    Deliver a 6-digit OTP via SMTP if configured.
-    Returns True if sent via SMTP, False if running in non-production without SMTP.
-    Raises 503 in production if SMTP is not configured.
+    Deliver a 6-digit OTP via Resend HTTPS API (for Resend keys) or SMTP.
+    Returns True if delivered, False if running in non-production without email config.
+    Raises 503 in production if email delivery is not configured.
     """
     settings = get_settings()
+    is_resend = (
+        settings.SMTP_HOST.strip().lower() == "smtp.resend.com"
+        or settings.SMTP_PASSWORD.strip().startswith("re_")
+    )
+    if is_resend and settings.SMTP_PASSWORD.strip():
+        await _send_via_resend_https(
+            to_email,
+            otp,
+            settings.SMTP_PASSWORD.strip(),
+            settings.SMTP_FROM_EMAIL.strip(),
+        )
+        return True
+
     smtp_configured = bool(settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD)
     if not smtp_configured:
         if settings.APP_ENV == "production":
@@ -41,5 +85,11 @@ async def deliver_reset_otp(to_email: str, otp: str) -> bool:
             )
         return False
 
-    await asyncio.to_thread(_send_smtp_sync, to_email, otp)
+    try:
+        await asyncio.to_thread(_send_smtp_sync, to_email, otp)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"SMTP delivery failed: {exc}",
+        ) from exc
     return True
