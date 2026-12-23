@@ -14,6 +14,11 @@ from app.core.redis import check_redis_health, close_redis
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings = get_settings()
+    if settings.APP_ENV == "production" and settings.SECRET_KEY in {
+        "dev-insecure-secret-key-change-in-production",
+        "replace-with-a-secure-random-64-char-hex-string",
+    }:
+        raise RuntimeError("Insecure SECRET_KEY configured for production")
     configure_logging(debug=settings.DEBUG)
     yield
     await close_redis()
