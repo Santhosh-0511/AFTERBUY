@@ -25,6 +25,7 @@ frontend/dist/
 # Local DB / Storage
 *.db
 *.sqlite3
+backend/data/
 minio_data/
 postgres_data/
 redis_data/
