@@ -16,6 +16,7 @@ node_modules/
 frontend/dist/
 .vite/
 *.local
+*.tsbuildinfo
 
 # Env & Secrets
 .env
