@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
@@ -8,7 +8,11 @@ from app.core.database import get_db
 from app.core.redis import get_redis
 from app.core.security import decode_access_token
 from app.notifications.schemas import NotificationOut
-from app.notifications.service import list_notifications, mark_notification_read
+from app.notifications.service import (
+    delete_notification,
+    list_notifications,
+    mark_notification_read,
+)
 from app.users.models import User
 
 router = APIRouter(tags=["notifications"])
@@ -29,6 +33,15 @@ async def read_notification(
     db: AsyncSession = Depends(get_db),
 ):
     return await mark_notification_read(db, current_user, notification_id)
+
+
+@router.delete("/notifications/{notification_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_notification(
+    notification_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await delete_notification(db, current_user, notification_id)
 
 
 @router.websocket("/ws/events")

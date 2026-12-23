@@ -85,3 +85,16 @@ async def mark_notification_read(
     await db.commit()
     await db.refresh(notif)
     return notif
+
+
+async def delete_notification(db: AsyncSession, user: User, notification_id: UUID) -> None:
+    result = await db.execute(
+        select(Notification).where(
+            Notification.id == notification_id, Notification.user_id == user.id
+        )
+    )
+    notif = result.scalar_one_or_none()
+    if not notif:
+        raise NotFoundError("Notification not found")
+    await db.delete(notif)
+    await db.commit()
