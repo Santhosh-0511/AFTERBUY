@@ -1,11 +1,14 @@
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import NotFoundError
+from app.documents.models import Document, DocumentLink
 from app.events.outbox import enqueue_outbox_event
+from app.maintenance.models import MaintenanceSchedule
+from app.notifications.models import Notification
 from app.policies.models import ReturnRequest, Warranty
 from app.purchases.models import Order, PurchaseItem
 from app.purchases.schemas import PurchaseCreateRequest, PurchaseUpdateRequest
@@ -150,6 +153,46 @@ async def update_purchase(
 
 async def delete_purchase(db: AsyncSession, user: User, purchase_id: UUID) -> None:
     item = await get_purchase(db, user, purchase_id)
+    warranty_ids = list(
+        (
+            await db.execute(
+                select(Warranty.id).where(
+                    Warranty.purchase_item_id == item.id, Warranty.user_id == user.id
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    schedule_ids = list(
+        (
+            await db.execute(
+                select(MaintenanceSchedule.id).where(
+                    MaintenanceSchedule.purchase_item_id == item.id,
+                    MaintenanceSchedule.user_id == user.id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    notif_conditions = [
+        (Notification.entity_type == "purchase_item") & (Notification.entity_id == item.id)
+    ]
+    if warranty_ids:
+        notif_conditions.append(
+            (Notification.entity_type == "warranty") & (Notification.entity_id.in_(warranty_ids))
+        )
+    if schedule_ids:
+        notif_conditions.append(
+            (Notification.entity_type == "maintenance_schedule")
+            & (Notification.entity_id.in_(schedule_ids))
+        )
+
+    await db.execute(
+        delete(Notification).where(Notification.user_id == user.id, or_(*notif_conditions))
+    )
     await db.delete(item)
     await db.commit()
 
@@ -214,3 +257,20 @@ async def get_purchase_timeline(db: AsyncSession, user: User, purchase_id: UUID)
 
     events.sort(key=lambda e: e["timestamp"], reverse=True)
     return events
+
+
+async def get_purchase_documents(
+    db: AsyncSession, user: User, purchase_id: UUID
+) -> list[Document]:
+    await get_purchase(db, user, purchase_id)
+    result = await db.execute(
+        select(Document)
+        .join(DocumentLink, DocumentLink.document_id == Document.id)
+        .where(
+            DocumentLink.entity_type == "purchase_item",
+            DocumentLink.entity_id == purchase_id,
+            Document.user_id == user.id,
+        )
+        .order_by(Document.created_at.desc())
+    )
+    return list(result.scalars().all())

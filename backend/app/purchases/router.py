@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
 from app.core.database import get_db
+from app.documents.schemas import DocumentOut
 from app.purchases.schemas import (
     PurchaseCreateRequest,
     PurchaseItemOut,
@@ -14,6 +15,7 @@ from app.purchases.service import (
     create_manual_purchase,
     delete_purchase,
     get_purchase,
+    get_purchase_documents,
     get_purchase_timeline,
     list_purchases,
     update_purchase,
@@ -90,3 +92,12 @@ async def purchase_timeline(
     db: AsyncSession = Depends(get_db),
 ):
     return await get_purchase_timeline(db, current_user, purchase_id)
+
+
+@router.get("/{purchase_id}/documents", response_model=list[DocumentOut])
+async def purchase_documents(
+    purchase_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await get_purchase_documents(db, current_user, purchase_id)
