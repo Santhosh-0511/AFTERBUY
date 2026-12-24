@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Shield, Trash2 } from "lucide-react";
+import { PackageCheck, Pencil, Shield, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { apiFetch } from "../services/api";
 import type {
   PolicyRecord,
   PurchaseItem,
   ReturnEligibility,
+  ReturnRequestRecord,
   WarrantyRecord,
 } from "../types/domain";
 
@@ -26,6 +27,8 @@ export function WarrantiesPage() {
   const [editMerchant, setEditMerchant] = useState("");
   const [editCategory, setEditCategory] = useState("general");
   const [editDays, setEditDays] = useState("7");
+  const [returnPurchaseId, setReturnPurchaseId] = useState("");
+  const [returnReason, setReturnReason] = useState("");
 
   const { data: purchases = [] } = useQuery({
     queryKey: ["purchases"],
@@ -38,6 +41,10 @@ export function WarrantiesPage() {
   const { data: policies = [] } = useQuery({
     queryKey: ["policies"],
     queryFn: () => apiFetch<PolicyRecord[]>("/policies"),
+  });
+  const { data: returns = [] } = useQuery({
+    queryKey: ["returns"],
+    queryFn: () => apiFetch<ReturnRequestRecord[]>("/returns"),
   });
 
   const addWarrantyMutation = useMutation({
@@ -113,6 +120,34 @@ export function WarrantiesPage() {
       if (selectedPurchaseId) {
         void checkEligibility(selectedPurchaseId);
       }
+    },
+  });
+
+  const createReturnMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<ReturnRequestRecord>("/returns", {
+        method: "POST",
+        body: JSON.stringify({
+          purchase_item_id: returnPurchaseId,
+          reason: returnReason,
+        }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["returns"] });
+      qc.invalidateQueries({ queryKey: ["analytics-overview"] });
+      setReturnReason("");
+    },
+  });
+
+  const updateReturnStatusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) =>
+      apiFetch(`/returns/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["returns"] });
+      qc.invalidateQueries({ queryKey: ["analytics-overview"] });
     },
   });
 
@@ -375,6 +410,97 @@ export function WarrantiesPage() {
               </span>
             </div>
           ))
+        )}
+      </div>
+
+      <div className="bg-white border border-stone-200/80 rounded-2xl p-5 space-y-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+        <div className="flex items-center gap-2">
+          <PackageCheck className="h-4 w-4 text-slate-700" />
+          <h2 className="text-sm font-semibold text-slate-900">Return Requests</h2>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            createReturnMutation.mutate();
+          }}
+          className="grid sm:grid-cols-3 gap-3"
+        >
+          <select
+            required
+            value={returnPurchaseId}
+            onChange={(e) => setReturnPurchaseId(e.target.value)}
+            className="px-3 py-2 border border-stone-300 rounded-lg text-sm bg-white"
+          >
+            <option value="">Select purchase to return...</option>
+            {purchases.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.product_name}
+              </option>
+            ))}
+          </select>
+          <input
+            required
+            minLength={3}
+            placeholder="Reason (e.g. Defective speaker)"
+            value={returnReason}
+            onChange={(e) => setReturnReason(e.target.value)}
+            className="px-3 py-2 border border-stone-300 rounded-lg text-sm"
+          />
+          <button
+            type="submit"
+            disabled={createReturnMutation.isPending}
+            className="px-4 py-2 bg-slate-900 text-white text-sm font-medium rounded-xl hover:bg-slate-800"
+          >
+            {createReturnMutation.isPending ? "Submitting..." : "Log return request"}
+          </button>
+        </form>
+
+        {returns.length === 0 ? (
+          <p className="text-xs text-slate-500">No return requests logged yet.</p>
+        ) : (
+          <div className="divide-y divide-stone-100">
+            {returns.map((ret) => {
+              const item = purchases.find((p) => p.id === ret.purchase_item_id);
+              return (
+                <div
+                  key={ret.id}
+                  className="py-3 flex flex-wrap items-center justify-between gap-3 text-sm"
+                >
+                  <div>
+                    <p className="font-medium text-slate-900">
+                      {item?.product_name ?? "Purchased item"}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {ret.reason}
+                      {ret.deadline
+                        ? ` · Deadline: ${new Date(ret.deadline).toLocaleDateString()}`
+                        : ""}
+                    </p>
+                  </div>
+                  <select
+                    value={ret.status}
+                    onChange={(e) =>
+                      updateReturnStatusMutation.mutate({
+                        id: ret.id,
+                        status: e.target.value,
+                      })
+                    }
+                    className="px-2.5 py-1 border border-stone-300 rounded-lg text-xs bg-white font-medium text-slate-800"
+                  >
+                    <option value="REQUESTED">REQUESTED</option>
+                    <option value="APPROVED">APPROVED</option>
+                    <option value="PICKUP_PENDING">PICKUP_PENDING</option>
+                    <option value="RETURNED">RETURNED</option>
+                    <option value="COMPLETED">COMPLETED</option>
+                    <option value="EXCHANGE_REQUESTED">EXCHANGE_REQUESTED</option>
+                    <option value="REJECTED">REJECTED</option>
+                    <option value="CANCELLED">CANCELLED</option>
+                  </select>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>

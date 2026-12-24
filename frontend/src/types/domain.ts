@@ -114,6 +114,17 @@ export interface ReturnEligibility {
   reason: string;
 }
 
+export interface ReturnRequestRecord {
+  id: string;
+  purchase_item_id: string;
+  requested_quantity: number;
+  request_date: string;
+  reason: string;
+  status: string;
+  deadline: string | null;
+  created_at: string;
+}
+
 export interface SupportCaseRecord {
   id: string;
   purchase_item_id: string;
