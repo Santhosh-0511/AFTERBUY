@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError
@@ -85,6 +85,17 @@ async def mark_notification_read(
     await db.commit()
     await db.refresh(notif)
     return notif
+
+
+async def mark_all_notifications_read(db: AsyncSession, user: User) -> int:
+    now = datetime.now(UTC)
+    result = await db.execute(
+        update(Notification)
+        .where(Notification.user_id == user.id, Notification.read_at.is_(None))
+        .values(read_at=now)
+    )
+    await db.commit()
+    return int(result.rowcount or 0)
 
 
 async def delete_notification(db: AsyncSession, user: User, notification_id: UUID) -> None:

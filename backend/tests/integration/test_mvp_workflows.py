@@ -155,10 +155,14 @@ async def test_full_mvp_post_purchase_journey(client: AsyncClient):
     assert sup.json()["status"] == "DRAFT_READY"
     assert len(sup.json()["evidence_refs"]) >= 2
 
-    # 9. Verify real analytics overview
+    # 9. Verify real analytics overview & mark-all-read
     ov = await client.get("/api/v1/analytics/overview", headers=headers)
     assert ov.status_code == 200
     assert ov.json()["total_purchases"] == 1
     assert ov.json()["total_value_minor"] == 349900
     assert ov.json()["reconciled_refunds_minor"] == 349900
     assert ov.json()["active_warranties"] == 1
+
+    mark_all = await client.post("/api/v1/notifications/read-all", headers=headers)
+    assert mark_all.status_code == 200
+    assert mark_all.json()["marked_read"] >= 1

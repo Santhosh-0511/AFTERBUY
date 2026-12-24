@@ -26,13 +26,35 @@ export function NotificationsPage() {
     },
   });
 
+  const markAllRead = useMutation({
+    mutationFn: () => apiFetch("/notifications/read-all", { method: "POST" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["notifications"] });
+      qc.invalidateQueries({ queryKey: ["analytics-overview"] });
+    },
+  });
+
+  const hasUnread = notifications.some((n) => !n.read_at);
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Notifications</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Scheduled warranty, return deadline, and maintenance reminders.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Notifications</h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Scheduled warranty, return deadline, and maintenance reminders.
+          </p>
+        </div>
+        {hasUnread && (
+          <button
+            onClick={() => markAllRead.mutate()}
+            disabled={markAllRead.isPending}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 text-white text-xs font-medium rounded-xl hover:bg-slate-800"
+          >
+            <Check className="h-3.5 w-3.5 text-emerald-400" />
+            {markAllRead.isPending ? "Updating..." : "Mark all read"}
+          </button>
+        )}
       </div>
 
       <div className="bg-white border border-stone-200/80 rounded-2xl divide-y divide-stone-100 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">

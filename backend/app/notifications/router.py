@@ -11,6 +11,7 @@ from app.notifications.schemas import NotificationOut
 from app.notifications.service import (
     delete_notification,
     list_notifications,
+    mark_all_notifications_read,
     mark_notification_read,
 )
 from app.users.models import User
@@ -24,6 +25,15 @@ async def get_notifications(
     db: AsyncSession = Depends(get_db),
 ):
     return await list_notifications(db, current_user)
+
+
+@router.post("/notifications/read-all")
+async def read_all_notifications(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    updated = await mark_all_notifications_read(db, current_user)
+    return {"marked_read": updated}
 
 
 @router.patch("/notifications/{notification_id}/read", response_model=NotificationOut)
