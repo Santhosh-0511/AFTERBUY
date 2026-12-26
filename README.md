@@ -12,6 +12,7 @@
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy_2.0-Async-D71F00?style=for-the-badge)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-7-DC382D?style=for-the-badge&logo=redis&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-StateGraph-1C3C3C?style=for-the-badge)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 
 **[Live App](https://afterbuy-alpha.vercel.app/)** •
@@ -33,7 +34,7 @@
 
 AfterBuy strictly separates deterministic engineering from optional language-model assistance:
 - **Deterministic Core:** Financial reconciliation, return-deadline math, policy evaluation, state transitions, and reminder scheduling run with deterministic Python services and PostgreSQL constraints.
-- **Optional Support Drafting:** When enabled by the user in Settings, support message drafting redacts emails and phone/account numbers before calling an external model, and falls back to a structured template when no provider key is set.
+- **LangGraph Support Workflow:** Claim preparation runs as a compiled **LangGraph `StateGraph`** (`build_checklist` -> conditional routing to `llm_draft` or `deterministic_draft` fallback). When enabled by the user in Settings, it redacts emails and phone/account numbers before calling an external model, and falls back automatically to a structured template on timeout or when no provider key is set.
 
 ---
 
@@ -45,7 +46,7 @@ AfterBuy strictly separates deterministic engineering from optional language-mod
 - **Warranties & Return Policies:** Editable merchant return policy rules, deterministic return eligibility evaluation (marks `unknown` rather than fabricating missing policies), and warranty tracking with 30-day prior expiration reminders.
 - **Refund Reconciliation:** Bank CSV statement import with duplicate-row skipping, exact reference matching, configurable weighted similarity scoring (`0.40` amount, `0.25` reference, `0.20` merchant, `0.15` date), and one-to-one maximum-weight bipartite matching via SciPy (`linear_sum_assignment`), with manual confirmation for lower-confidence matches.
 - **Maintenance & Recall Monitoring:** Recurring service schedules with 3-day prior reminders, service cost records, an annualized Repair vs. Replacement cost calculator, and exact brand/model recall matching.
-- **Support Assistant:** Builds claim checklists, attaches order/invoice/warranty evidence references, provides an editable draft with one-click copy, and requires explicit user approval.
+- **Support Assistant (LangGraph):** Orchestrates a stateful `StateGraph` pipeline that builds claim checklists, attaches order/invoice/warranty evidence references, drafts messages (via PII-redacted LLM or deterministic template fallback), and requires explicit user approval.
 
 ---
 
@@ -57,6 +58,7 @@ React + TypeScript (Vite, Tailwind, TanStack Query)
         ▼  REST (/api/v1) + WebSocket (/api/v1/ws/events)
 FastAPI Modular Monolith
   ├── Deterministic Engines (Policy Eligibility, Bipartite Refund Matcher, Calculator)
+  ├── Agent Workflow (LangGraph StateGraph: Checklist, PII-Redacted LLM, Fallback)
   ├── Ingestion & OCR (PyMuPDF + Tesseract OCR + SHA-256 Dedupe)
   ├── Transactional Outbox + Redis Streams / Sorted Sets / PubSub
   └── PostgreSQL (SQLAlchemy 2.x Async + Alembic) + S3 / Local Storage
@@ -66,7 +68,7 @@ FastAPI Modular Monolith
 AFTERBUY/
 ├── backend/
 │   ├── app/
-│   │   ├── agents/          # Support case drafting, PII redaction, run tracing
+│   │   ├── agents/          # LangGraph StateGraph workflow, PII redaction, run tracing
 │   │   ├── analytics/       # Ownership and category spend overview
 │   │   ├── auth/            # JWT, refresh rotation, Google OAuth, OTP reset
 │   │   ├── config/          # Environment settings (Pydantic Settings)
