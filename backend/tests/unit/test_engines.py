@@ -117,3 +117,38 @@ def test_deterministic_invoice_parser_and_pii_redaction():
     redacted = redact_pii("Contact john.doe@example.com or 9876543210")
     assert "john.doe@example.com" not in redacted
     assert "9876543210" not in redacted
+
+
+async def test_langgraph_support_workflow_deterministic_fallback():
+    from app.agents.workflows import support_workflow
+
+    result = await support_workflow.ainvoke(
+        {
+            "product_name": "Sony WH-1000XM5",
+            "merchant_name": "Amazon Retail",
+            "order_ref": "AMZ-987654",
+            "serial_number": "SN-12345",
+            "issue_description": "Left earcup audio cut out.",
+            "user_display_name": "Santhosh",
+            "eligibility": {
+                "eligibility_status": "eligible",
+                "reason": "Within 30-day return window.",
+            },
+            "active_warranty_provider": "Sony Care",
+            "active_warranty_end_date": "2027-12-26",
+            "linked_invoice_filename": "invoice.pdf",
+            "allow_llm": False,
+            "checklist": [],
+            "draft_message": "",
+            "used_llm": False,
+            "token_usage": {},
+        }
+    )
+
+    assert result["used_llm"] is False
+    assert isinstance(result["checklist"], list)
+    assert len(result["checklist"]) >= 3
+    assert "Sony WH-1000XM5" in result["draft_message"]
+    assert "AMZ-987654" in result["draft_message"]
+    assert "Within 30-day return window." in result["draft_message"]
+
