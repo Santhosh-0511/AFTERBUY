@@ -221,4 +221,4 @@ All endpoints are versioned under `/api/v1`:
 
 AfterBuy is built for consumers and developers who want an accurate, deterministic, and privacy-respecting way to manage purchases, warranties, and refund reconciliation.
 
-Feel free to open issues or contribute to the repository!
+This project is actively maintained—additional features and improvements will be added in future updates. Feel free to open issues or contribute to the repository!
